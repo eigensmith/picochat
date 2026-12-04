@@ -1,0 +1,14 @@
+import torch
+
+def get_batches(docs, tokenizer, batch_size, seq_len):
+    need = batch_size * seq_len + 1
+    buf = []
+    while True:
+        for doc in docs:
+            buf.extend(tokenizer.encode(doc))
+            while len(buf) >= need:
+                chunk = torch.tensor(buf[:need])
+                buf = buf[need - 1:]
+                x = chunk[:-1].view(batch_size, seq_len)
+                y = chunk[1:].view(batch_size, seq_len)
+                yield x, y
