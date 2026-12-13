@@ -11,6 +11,13 @@ class GPTConfig:
 
 @dataclass
 class TrainConfig:
-    batch_size: int = 32
-    step_size: int = 2 ** 19
-    total_toks: int = 2 ** 30
+    batch_size: int = 64
+    step_size: int = 2**17
+    total_toks: int = 530_743_330
+    lr: float = 6e-4
+    warmup_steps: int = 100
+    weight_decay: float = 0.1
+    grad_clip: float = 1.0
+    eval_every: int = 200
+    eval_batches: int = 20
+    save_every: int = 1000
