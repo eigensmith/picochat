@@ -1,4 +1,5 @@
-from dataclasses import dataclass
+import argparse
+from dataclasses import dataclass, fields
 
 @dataclass
 class GPTConfig:
@@ -11,13 +12,27 @@ class GPTConfig:
 
 @dataclass
 class TrainConfig:
-    batch_size: int = 64
+    device_batch_size: int = 8
     step_size: int = 2**17
-    total_toks: int = 530_743_330
+    total_toks: int = 1_700_000_000
     lr: float = 6e-4
     warmup_steps: int = 100
     weight_decay: float = 0.1
     grad_clip: float = 1.0
     eval_every: int = 200
-    eval_batches: int = 20
+    eval_batches: int = 160
     save_every: int = 1000
+    log_every: int = 10
+    diag_every: int = 50
+
+def parse_cli():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--run", default=None, help="run name -> runs/<name>/ (default: timestamp)")
+    for cls in (GPTConfig, TrainConfig):
+        for f in fields(cls):
+            parser.add_argument(f"--{f.name}", type=f.type, default=None)
+    args = parser.parse_args()
+    def build(cls):
+        given = {f.name: getattr(args, f.name) for f in fields(cls) if getattr(args, f.name) is not None}
+        return cls(**given)
+    return build(GPTConfig), build(TrainConfig), args.run

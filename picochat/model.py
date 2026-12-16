@@ -48,7 +48,18 @@ class GPT(nn.Module):
         self.init_weights()
 
     def init_weights(self):
-        pass
+        nn.init.normal_(self.lm_head.weight, std=0.001)
+        for block in self.blocks:
+            nn.init.zeros_(block.attn.c_proj.weight)
+            nn.init.zeros_(block.mlp.c_proj.weight)
+
+    def flops_per_token(self):
+        """Training FLOPs per token (forward+backward), the PaLM/nanochat convention.
+        Every weight in a matmul costs 2 FLOPs forward and 4 backward = 6; embedding lookup (wte) costs ~0.
+        Attention's QK^T and attn@V are matmuls without weights: 12 * n_embd * seq_len per layer."""
+        c = self.config
+        matmul_params = sum(p.numel() for n, p in self.named_parameters() if p.ndim == 2 and not n.startswith("wte"))
+        return 6 * matmul_params + 12 * c.n_layer * c.n_embd * c.sequence_len
 
     def forward(self, idx, targets=None):
         B, T = idx.shape
