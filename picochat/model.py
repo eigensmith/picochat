@@ -4,6 +4,7 @@ import torch.nn.functional as F
 
 from picochat.attention import CausalSelfAttention
 from picochat.common import norm
+from picochat.config import GPTConfig
 
 
 def precompute_rotary_embeddings(seq_len, head_dim, base=100000):
@@ -53,6 +54,14 @@ class GPT(nn.Module):
             nn.init.zeros_(block.attn.c_proj.weight)
             nn.init.zeros_(block.mlp.c_proj.weight)
 
+    @property
+    def device(self):
+        return self.wte.weight.device
+
+    def num_params(self, exclude_embeddings=False):
+        skip = ("wte", "lm_head") if exclude_embeddings else ()
+        return sum(p.numel() for n, p in self.named_parameters() if not n.startswith(skip))
+
     def flops_per_token(self):
         """Training FLOPs per token (forward+backward), the PaLM/nanochat convention.
         Every weight in a matmul costs 2 FLOPs forward and 4 backward = 6; embedding lookup (wte) costs ~0.
@@ -73,3 +82,29 @@ class GPT(nn.Module):
         if targets is None:
             return logits
         return F.cross_entropy(logits.float().flatten(0, 1), targets.flatten())
+
+    @torch.no_grad()
+    def generate(self, idx, max_new_tokens, temperature=1.0, top_k=None):
+        was_training = self.training
+        self.eval()
+        for _ in range(max_new_tokens):
+            ctx = idx[:, -self.config.sequence_len:]
+            logits = self(ctx)[:, -1, :].float()
+            if temperature == 0:
+                nxt = logits.argmax(dim=-1, keepdim=True)
+            else:
+                logits = logits / temperature
+                if top_k is not None:                    # keep only the top_k scores, everything else is impossible
+                    kth = torch.topk(logits, min(top_k, logits.size(-1))).values[:, -1, None]
+                    logits = logits.masked_fill(logits < kth, float("-inf"))
+                nxt = torch.multinomial(F.softmax(logits, dim=-1), 1)
+            idx = torch.cat([idx, nxt], dim=1)
+        self.train(was_training)
+        return idx
+
+    @classmethod
+    def load(cls, path, device="cpu"):
+        ckpt = torch.load(path, map_location=device, weights_only=True)
+        model = cls(GPTConfig(**ckpt["config"]))
+        model.load_state_dict(ckpt["model"])
+        return model.to(device)

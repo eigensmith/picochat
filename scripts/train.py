@@ -77,6 +77,9 @@ def where(step):
 print(f"{num_steps} steps, {accum_steps} micro-steps each, "
       f"{t_config.step_size:,} tokens/step, {num_steps * t_config.step_size:,} tokens total, "
       f"{flops_per_token * num_steps * t_config.step_size:.2e} FLOPs total")
+n_body = model.num_params(exclude_embeddings=True)
+print(f"{model.num_params():,} params total, {n_body:,} without embeddings; "
+      f"{num_steps * t_config.step_size / n_body:.1f} tokens per non-embedding param")
 model.train()
 
 val = evaluate()
