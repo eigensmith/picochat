@@ -8,10 +8,11 @@ class GPTConfig:
     n_layer: int = 12
     n_head: int = 6
     n_embd: int = 768
-    dropout: float = 0.1
+    dropout: float = 0.0
 
 @dataclass
 class TrainConfig:
+    seed: int = 0
     device_batch_size: int = 8
     step_size: int = 2**17
     total_toks: int = 1_700_000_000
@@ -24,6 +25,7 @@ class TrainConfig:
     save_every: int = 1000
     log_every: int = 10
     diag_every: int = 50
+    peak_tflops: float = 155.0
 
 @dataclass
 class DataConfig:
@@ -41,7 +43,7 @@ def parse_cli():
         for f in fields(cls):
             parser.add_argument(f"--{f.name}", type=f.type, default=None)
     args = parser.parse_args()
-    def build(cls):
-        given = {f.name: getattr(args, f.name) for f in fields(cls) if getattr(args, f.name) is not None}
-        return cls(**given)
-    return build(GPTConfig), build(TrainConfig), build(DataConfig), args.run
+    def given(cls):
+        return {f.name: getattr(args, f.name) for f in fields(cls) if getattr(args, f.name) is not None}
+    typed = dict(model=given(GPTConfig), train=given(TrainConfig), data=given(DataConfig))
+    return GPTConfig(**typed["model"]), TrainConfig(**typed["train"]), DataConfig(**typed["data"]), args.run, typed

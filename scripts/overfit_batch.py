@@ -12,7 +12,7 @@ from picochat.tokenizer import Tokenizer
 device = "cuda" if torch.cuda.is_available() else "cpu"
 use_amp = device == "cuda"
 
-config, t_config, d_config, _ = parse_cli()
+config, t_config, d_config, _, _ = parse_cli()
 tokenizer = Tokenizer.load()
 assert tokenizer.vocab_size <= config.vocab_size
 

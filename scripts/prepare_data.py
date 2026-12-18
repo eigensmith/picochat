@@ -19,7 +19,7 @@ from picochat.config import parse_cli
 from picochat.data import Docs
 from picochat.tokenizer import Tokenizer, file_sha256
 
-_, _, args, _ = parse_cli()   # only the data settings matter here (the model/train flags are ignored)
+_, _, args, _, _ = parse_cli()
 
 tokenizer = Tokenizer.load()
 assert tokenizer.vocab_size <= 2**16, "ids no longer fit in uint16; switch the dtype to uint32 here and in picochat/data.py"

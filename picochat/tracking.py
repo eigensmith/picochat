@@ -12,13 +12,22 @@ from collections import defaultdict
 
 
 class Run:
-    def __init__(self, name, **configs):
+    def __init__(self, name, resume_step=None, **configs):
         self.dir = os.path.join("runs", name)
-        os.makedirs(self.dir, exist_ok=False)
-        with open(os.path.join(self.dir, "config.json"), "w") as f:
-            json.dump(configs, f, indent=2)
-        self.f = open(os.path.join(self.dir, "metrics.jsonl"), "a")
         self.t0 = time.time()
+        path = os.path.join(self.dir, "metrics.jsonl")
+        if resume_step is None:
+            os.makedirs(self.dir, exist_ok=False)
+            with open(os.path.join(self.dir, "config.json"), "w") as f:
+                json.dump(configs, f, indent=2)
+        else:
+            with open(path) as f:
+                rows = [json.loads(line) for line in f]
+            rows = [r for r in rows if r.get("step", 0) <= resume_step]
+            with open(path, "w") as f:
+                f.writelines(json.dumps(r) + "\n" for r in rows)
+            self.t0 = time.time() - max((r["time"] for r in rows), default=0.0)
+        self.f = open(path, "a")
 
     def log(self, kind, **metrics):
         self.f.write(json.dumps({"kind": kind, "time": time.time() - self.t0, **metrics}) + "\n")
