@@ -3,18 +3,16 @@
 
 import math
 import torch
-from glob import glob
 
 from picochat.model import GPT
-from picochat.config import GPTConfig, TrainConfig
-from picochat.data import Docs, get_batches
+from picochat.config import parse_cli
+from picochat.data import Tokens, get_batches
 from picochat.tokenizer import Tokenizer
 
 device = "cuda" if torch.cuda.is_available() else "cpu"
 use_amp = device == "cuda"
 
-config = GPTConfig()
-t_config = TrainConfig()
+config, t_config, d_config, _ = parse_cli()
 tokenizer = Tokenizer.load()
 assert tokenizer.vocab_size <= config.vocab_size
 
@@ -22,8 +20,7 @@ B = t_config.device_batch_size if use_amp else 2
 T = config.sequence_len if use_amp else 128
 STEPS = 40
 
-train_docs = Docs(sorted(glob("data/fineweb-edu/*.parquet"))[:1])
-x, y = next(get_batches(train_docs, tokenizer, B, config.sequence_len))
+x, y = next(get_batches(Tokens(f"{d_config.out}/train.bin"), B, config.sequence_len))
 x, y = x[:B, :T].to(device).contiguous(), y[:B, :T].to(device).contiguous()
 print(f"batch: {tuple(x.shape)} = {x.numel():,} tokens, device={device}")
 

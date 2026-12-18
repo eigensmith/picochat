@@ -1,44 +1,42 @@
+import json
 import torch
 import math
 import time
 from dataclasses import asdict
 from datetime import datetime
-from glob import glob
 
 from picochat.model import GPT
 from picochat.config import parse_cli
-from picochat.data import Docs, get_batches
-from picochat.tokenizer import Tokenizer
+from picochat.data import Tokens, get_batches
+from picochat.tokenizer import Tokenizer, file_sha256
 from picochat.tracking import Run, grad_norms, snapshot, update_ratios
 
 device = "cuda" if torch.cuda.is_available() else "cpu"
-config, t_config, run_name = parse_cli()
-run = Run(run_name or datetime.now().strftime("run-%Y%m%d-%H%M%S"), model=asdict(config), train=asdict(t_config))
+config, t_config, d_config, run_name = parse_cli()
+run = Run(run_name or datetime.now().strftime("run-%Y%m%d-%H%M%S"), model=asdict(config), train=asdict(t_config), data=asdict(d_config))
 tokenizer = Tokenizer.load()
 
 assert tokenizer.vocab_size <= config.vocab_size, "model vocab smaller than tokenizer"
 
-files = sorted(glob("data/fineweb-edu/*.parquet"))
-train_docs, val_docs = Docs(files[:-1]), Docs(files[-1:])
+meta = json.load(open(f"{d_config.out}/meta.json"))
+assert meta["tokenizer_sha256"] == file_sha256(), f"{d_config.out} was built with a different tokenizer: rerun scripts/prepare_data.py"
+train_tokens, val_tokens = Tokens(f"{d_config.out}/train.bin"), Tokens(f"{d_config.out}/val.bin")
 
 # Viewing the head of the dataset
-# i=0
-# for doc in train_docs:
-#     print(tokenizer.decode(tokenizer.encode(doc)))
-#     print("-" * 30)
-#     i+=1
-#     if i==5:
-#        break
+# print(tokenizer.decode(train_tokens.data[:1000].tolist()))   # documents are separated by <|bos|>
 
 model = GPT(config).to(device)
 optim = torch.optim.AdamW(model.parameters(), lr=t_config.lr, betas= (0.9, 0.95), weight_decay=t_config.weight_decay)
 
-batch_iter = get_batches(train_docs, tokenizer, t_config.device_batch_size, config.sequence_len)
+batch_iter = get_batches(train_tokens, t_config.device_batch_size, config.sequence_len)
 tokens_per_micro = t_config.device_batch_size * config.sequence_len
 assert t_config.step_size % tokens_per_micro == 0, "step_size must be a multiple of device_batch_size * sequence_len"
 accum_steps = t_config.step_size // (t_config.device_batch_size * config.sequence_len)
 num_steps = math.ceil(t_config.total_toks / t_config.step_size)
 flops_per_token = model.flops_per_token()
+if num_steps * t_config.step_size > meta["train_tokens"]:
+    print(f"WARNING: training needs {num_steps * t_config.step_size:,} tokens but train.bin has {meta['train_tokens']:,}: the data will repeat")
+assert val_tokens.n_batches(t_config.device_batch_size, config.sequence_len) >= t_config.eval_batches, "val.bin is too small for eval_batches"
 
 def get_lr(step):
     w = t_config.warmup_steps
@@ -50,7 +48,7 @@ def get_lr(step):
 @torch.no_grad()
 def evaluate():
     model.eval()
-    it = get_batches(val_docs, tokenizer, t_config.device_batch_size, config.sequence_len)
+    it = get_batches(val_tokens, t_config.device_batch_size, config.sequence_len)
     total = 0.0
     for _ in range(t_config.eval_batches):
         x, y = next(it)

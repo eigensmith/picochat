@@ -25,14 +25,23 @@ class TrainConfig:
     log_every: int = 10
     diag_every: int = 50
 
+@dataclass
+class DataConfig:
+    src: str = "data/fineweb-edu"
+    out: str = "data/tokens"
+    val_tokens: int = 2_700_000
+    test_tokens: int = 10_000_000
+    train_toks_limit: int = None
+    doc_batch: int = 2000
+
 def parse_cli():
     parser = argparse.ArgumentParser()
     parser.add_argument("--run", default=None, help="run name -> runs/<name>/ (default: timestamp)")
-    for cls in (GPTConfig, TrainConfig):
+    for cls in (GPTConfig, TrainConfig, DataConfig):
         for f in fields(cls):
             parser.add_argument(f"--{f.name}", type=f.type, default=None)
     args = parser.parse_args()
     def build(cls):
         given = {f.name: getattr(args, f.name) for f in fields(cls) if getattr(args, f.name) is not None}
         return cls(**given)
-    return build(GPTConfig), build(TrainConfig), args.run
+    return build(GPTConfig), build(TrainConfig), build(DataConfig), args.run
